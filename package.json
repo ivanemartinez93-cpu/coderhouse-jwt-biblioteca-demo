@@ -1,0 +1,16 @@
+{
+  "name": "coderhouse-jwt-biblioteca-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "keys:demo": "node scripts/generate-keys.js",
+    "start:auth": "node auth-service/index.js",
+    "start:resource": "node resource-service/index.js",
+    "test": "node scripts/verify-local.js"
+  },
+  "dependencies": {
+    "jose": "6.2.19"
+  }
+}

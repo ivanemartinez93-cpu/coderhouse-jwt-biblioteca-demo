@@ -1,0 +1,38 @@
+{
+  "contexto": "Servicios aislados en loopback. Tokens legítimos de prueba y claves efímeras.",
+  "node": "v24.21.0",
+  "timestamp_utc": "2026-12-01T04:24:14.218Z",
+  "algoritmo": "RS256",
+  "controles": [
+    {
+      "caso": "emisión sin credencial local",
+      "esperado": 401,
+      "observado": 401
+    },
+    {
+      "caso": "firma, emisor, audiencia, vigencia y alcance válidos",
+      "esperado": 200,
+      "observado": 200
+    },
+    {
+      "caso": "falta credencial Bearer",
+      "esperado": 401,
+      "observado": 401
+    },
+    {
+      "caso": "JWT emitido para otra audiencia",
+      "esperado": 401,
+      "observado": 401
+    },
+    {
+      "caso": "JWT de un emisor distinto",
+      "esperado": 401,
+      "observado": 401
+    },
+    {
+      "caso": "JWT de prueba después de su vencimiento",
+      "esperado": 401,
+      "observado": 401
+    }
+  ]
+}
