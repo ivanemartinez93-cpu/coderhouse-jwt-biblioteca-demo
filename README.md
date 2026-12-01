@@ -48,7 +48,7 @@ El catálogo del servidor determina los claims de rol, proyecto y alcance. Los r
 
 La API agrupa la solicitud de una credencial a Vault y reutiliza su concesión hasta el vencimiento local conservador. El pool limita a dos conexiones simultáneas y cada escritura abre una sesión nueva, de modo que PostgreSQL vuelve a comprobar el usuario después de una revocación. 
 Si un usuario de Vault es rechazado al abrir sesión, la API invalida el pool, solicita una credencial nueva una sola vez y vuelve a conectar. Esta recuperación ocurre antes de intentar escribir. Si se pierde una respuesta durante la consulta, el servicio devuelve error y evita repetir una operación de resultado incierto.
-El vencimiento del JWT también se comprueba en la actualización SQL. Vault o PostgreSQL inaccesibles provocan HTTP 503 sin elevar permisos. Un JWT inválido devuelve HTTP 401 y una identidad válida fuera de su ámbito recibe HTTP 403.
+El vencimiento del JWT también se comprueba en la actualización SQL. La API devuelve HTTP 503 si necesita una credencial y Vault no puede emitirla, o si falla el acceso a PostgreSQL. Una concesión ya obtenida puede seguir en uso mientras PostgreSQL la acepte y esté vigente. Un JWT inválido devuelve HTTP 401 y una identidad válida fuera de su ámbito recibe HTTP 403.
 
 ## Reproducción y evidencia
 
@@ -64,10 +64,10 @@ La [evidencia local](evidencia/integracion-vault.txt) muestra denegaciones por r
 
 ## Paso a un entorno de proyectos
 
-Para un despliegue, se propone inyectar las referencias y variables por servicio desde Doppler o el gestor de secretos de la organización. La prueba local usa variables efímeras del lanzador. Para la comunicación servicio a servicio se requiere TLS con autenticación mutua, certificados distintos por servicio y validación de identidades. El laboratorio no activa mTLS, Vault funciona en modo efímero y los contenedores solo se comunican dentro de su red aislada.
+Para un despliegue, se propone inyectar las referencias y variables por servicio desde Doppler o el gestor de secretos de la organización. La prueba local usa variables efímeras del lanzador. Para la comunicación servicio a servicio se requiere TLS con autenticación mutua, certificados distintos por servicio y validación de identidades. La prueba se ejecutó con Vault en modo efímero y tráfico interno en una red aislada. La configuración de mTLS y Doppler queda pendiente.
 
 La evolución para la biblioteca real requiere usar un proveedor de identidad, mover aprobaciones y registros a almacenamiento persistente y restringir el acceso a la auditoría. Si se necesita revocar de inmediato un permiso JIT firmado, la API deberá consultar un estado compartido de revocación para ese permiso. Los tiempos de las credenciales de base de datos y del permiso JIT son independientes.
 
 ## Versiones previas
 
-La [versión de las preentregas 3 y 4](https://github.com/ivanemartinez93-cpu/coderhouse-jwt-biblioteca-demo/tree/7717f99798f2a39dfa47cc5a85ad2ff1a9620660) conserva las pruebas separadas de autorización y del laboratorio de rotación.
+La [versión de las preentregas 3 y 4](https://github.com/ivanemartinez93-cpu/coderhouse-jwt-biblioteca-demo/tree/7717f99798f2a39dfa47cc5a85ad2ff1a9620660) conserva sus pruebas separadas.

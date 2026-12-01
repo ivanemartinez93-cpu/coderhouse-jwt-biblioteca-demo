@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+!scripts/
+!scripts/**
+!infra/
+!infra/**
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/__pycache__/
