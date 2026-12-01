@@ -1,54 +1,59 @@
-# Biblioteca Demo · Autenticación JWT con RS256
+# Biblioteca Demo · Preentrega 3
 
-Checkpoint 2 de Autenticación y gestión de secretos en el backend. El proyecto muestra emisión y validación en dos servicios Node.js que escuchan exclusivamente en loopback. El catálogo contiene datos sintéticos.
+**Autenticación y gestión de secretos en el backend** · Iván Martínez
 
-## Flujo
+Dos servicios en loopback simulan el catálogo de una biblioteca de proyectos. Un lector consulta fuentes de su proyecto. Un autor puede modificar un borrador propio con un permiso temporal revisado por otra persona del mismo proyecto. La clasificación de roles, pertenencia y propiedad se resuelve del lado del servidor con identidades ficticias.
+
+## Matriz de autorización
+
+| Rol | Recurso | Operación | Atributos y condiciones |
+| --- | --- | --- | --- |
+| Lector, autor | Fuentes | Listar o leer | `library.read`. El proyecto del recurso coincide con el proyecto de la identidad. |
+| Autor | Borrador propio | Solicitar permiso temporal | Identidad autenticada y registrada. Rol, dueño y proyecto cotejados con el catálogo del emisor. |
+| Revisor | Solicitud JIT | Aprobar | Identidad autenticada en el emisor. Revisor distinto del solicitante y del mismo proyecto. Solicitud vigente y sin revisión previa. |
+| Autor solicitante | Solicitud JIT aprobada | Canjear por JWT de edición | Coinciden identidad, dueño y proyecto. La vigencia se fija al aprobar y el canje conserva esa fecha. |
+| Autor solicitante | Borrador autorizado | Escribir | JWT `draft.write` vigente. Coinciden recurso exacto, proyecto, dueño y revisor independiente. |
+
+El emisor obtiene `sub`, `role`, `project`, `scope`, `iat`, `exp` y los atributos de la concesión JIT desde el catálogo y la decisión guardada. El solicitante elige el identificador de borrador. El servicio de recursos verifica la firma RS256, el tipo JWT, el emisor, la audiencia y el vencimiento, y evalúa los atributos frente a su propio catálogo.
+
+## Secuencia del permiso temporal
 
 ```mermaid
-flowchart LR
-  C["Cliente local de prueba"] -->|"POST /token con credencial efímera"| E["auth-service · emisor"]
-  E -->|"JWT RS256 de vigencia breve"| C
-  C -->|"GET /api/fuentes con Bearer JWT"| V["resource-service · middleware"]
-  P["PEM privado · ruta solo en el emisor"] --> E
-  Q["PEM público · ruta solo en el validador"] --> V
-  V -->|"JWT y alcance válidos"| R["Catálogo sintético · HTTP 200"]
+sequenceDiagram
+    participant A as Autor
+    participant E as Emisor
+    participant R as Revisor
+    participant B as Servicio de recursos
+    A->>E: Solicitar edición de D01 con identidad autenticada
+    E-->>A: Solicitud pendiente con ID de correlación
+    R->>E: Aprobar con credencial propia y proyecto P01
+    E-->>R: Aprobación con vencimiento fijo
+    A->>E: Canjear solicitud aprobada
+    E-->>A: JWT RS256 para editar D01
+    A->>B: Enviar borrador y JWT temporal
+    B-->>A: HTTP 200 si el permiso sigue vigente
 ```
 
-El emisor usa **RS256** por su firma asimétrica. Custodia la clave privada y el validador necesita únicamente la clave pública. Se usa RSA de 3072 bits y la biblioteca `jose`. El middleware fija `algorithms: ["RS256"]` y verifica la firma, `typ`, emisor (`iss`), audiencia (`aud`), emisión (`iat`) y vencimiento (`exp`). Exige también un sujeto y el alcance `library.read`. La lista de algoritmos permitidos excluye cualquier algoritmo distinto de RS256, incluido `none`.
+La solicitud pendiente tiene cinco minutos para ser aprobada. La concesión tiene 30 segundos de vigencia por defecto. Puede configurarse de 1 a 120 segundos. Una segunda aprobación recibe HTTP 409. Un JWT vencido recibe HTTP 401 al usarlo y el canje de una concesión vencida recibe HTTP 410 mientras el registro siga en memoria.
 
-`POST /token` requiere una credencial efímera de prueba y emite un token con sujeto y alcance de demostración configurados por el servidor. `GET /api/fuentes` devuelve 401 cuando falta autenticación o el JWT no es válido. Para un JWT autenticado sin el alcance requerido, la política del recurso devuelve 403. El servicio evita devolver detalles internos de la validación en el navegador o consola.
+## Cómo reproducir
 
-## Ejecutar el ejercicio
+Requiere Node.js 22 o posterior y npm. Los comandos levantan el emisor y el validador en puertos locales disponibles, generan cuatro credenciales distintas en memoria y crean un par RSA efímero fuera de la carpeta del proyecto. El entorno del emisor recibe solo la ruta del PEM privado y el del validador recibe solo la del PEM público. Al finalizar, la prueba detiene ambos procesos y elimina las claves de prueba.
 
-Usá Node.js 22 o superior y npm. Desde esta carpeta:
-
-```text
+```bash
 npm ci
 npm test
+npm test -- --evidence
 ```
 
-La prueba crea un par PEM temporal fuera del repositorio, inicia ambos servicios en puertos locales, ejecuta solicitudes HTTP y elimina sus archivos de claves al terminar. Los casos de audiencia y emisor incorrectos se generan con una configuración de emisión separada. Para comprobar el vencimiento, se emite un JWT válido durante un segundo y se espera su expiración. Las solicitudes usan tokens de prueba emitidos por el servicio. La evidencia guarda solo resultado, fecha y algoritmo.
+Para arrancar por separado, `npm run keys:demo` muestra las rutas generadas. Configurar `JWT_ISSUER` y `JWT_AUDIENCE` en ambos procesos. El emisor `npm run start:auth` usa `AUTH_PRIVATE_KEY_FILE`, `DEMO_READER_TOKEN`, `DEMO_AUTHOR_TOKEN`, `DEMO_REVIEWER_TOKEN`, `DEMO_OTHER_REVIEWER_TOKEN` y, opcionalmente, `JIT_TTL_SECONDS`. Cada credencial demo debe ser independiente, aleatoria y tener al menos 32 caracteres del conjunto admitido. El servicio de recursos `npm run start:resource` usa `RESOURCE_PUBLIC_KEY_FILE`. Ambos pueden recibir `PORT` y escuchan en `127.0.0.1`. Los puertos por defecto son 4101 y 4102, respectivamente. Los archivos de configuración local y los PEM quedan fuera de Git.
 
-| Caso comprobado localmente | HTTP observado |
-| --- | ---: |
-| Intento de emisión sin credencial local | 401 |
-| Token válido con emisor, audiencia, vigencia y alcance esperados | 200 |
-| Solicitud al recurso sin credencial Bearer | 401 |
-| Token firmado y emitido para otra audiencia | 401 |
-| Token firmado y emitido por otro emisor | 401 |
-| Token de prueba después de su vencimiento | 401 |
+## Evidencia y alcance
 
-[Registro de la ejecución](EVIDENCIA.json). Para actualizarlo al repetir, ejecutá `npm test -- --evidence`.
+[EVIDENCIA.json](EVIDENCIA.json) registra una corrida local con 19 controles de HTTP y 19 eventos de auditoría. Se observó lectura permitida y denegación por proyecto, denegación al autor sin permiso temporal, denegaciones por dueño y proyecto, aprobación independiente, escritura limitada a D01 y bloqueo por vencimiento real. Los registros usan hora UTC, acción, resultado, motivo, identidad sintética e ID de correlación cuando corresponde. El verificador comprueba que el JSON de evidencia esté libre de los valores de las credenciales y de los JWT emitidos.
 
-## Arranque manual opcional
+La concesión y las versiones de borradores se guardan en memoria. La demo se limita a identidades y datos de prueba. Para utilizar este esquema con proyectos reales, quedan por integrar el proveedor de identidad, TLS, almacenamiento e historial persistentes y custodia y rotación de claves. Si se requiere revocación inmediata de JWT temporales ya emitidos, el validador necesitará consultar un estado de revocación antes de cada escritura.
 
-`npm run keys:demo` genera los dos PEM en una carpeta temporal nueva y devuelve sus rutas. Mantener la ruta privada en el entorno del emisor y la pública en el del recurso. Usar la misma configuración de emisor y audiencia en ambos procesos, por ejemplo `urn:biblioteca-demo:emisor` y `biblioteca-api`.
+## Infraestructura y rotación
 
-| Proceso | Variables |
-| --- | --- |
-| `npm run start:auth`, puerto 4101 | `AUTH_PRIVATE_KEY_FILE`, `DEMO_ISSUER_ACCESS_TOKEN` (aleatorio, mínimo 32 caracteres), `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_TTL_SECONDS` (opcional, 60 por defecto) |
-| `npm run start:resource`, puerto 4102 | `RESOURCE_PUBLIC_KEY_FILE`, `JWT_ISSUER`, `JWT_AUDIENCE` |
-
-El emisor recibe `Authorization: Bearer <credencial de prueba del emisor>` en `POST /token`. El cliente conserva el campo `access_token` en memoria y lo usa como Bearer en `GET /api/fuentes`. Al terminar, cerrá ambos servicios y eliminá los dos archivos de prueba reportados por el generador.
-
-La demostración usa HTTP local y una credencial de prueba. Para un entorno real habría que elegir un emisor autorizado, administrar claves con custodia y rotación, definir audiencias por servicio y usar canales cifrados. El archivo `.gitignore` excluye PEM, archivos con secretos y dependencias locales.
+El [laboratorio de Vault y PostgreSQL](infra/README.md) tiene su receta reproducible y [evidencia](infra/evidencia/corrida-local.txt). El diseño de inyección con Doppler queda como configuración de referencia. Las pruebas de autorización y de secretos se ejecutaron por separado en esta etapa.

@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: biblioteca
+      POSTGRES_PASSWORD: ${ZTA_POSTGRES_PASSWORD:?Ejecuta el lanzador local}
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks: [lab]
+
+  vault:
+    image: hashicorp/vault:1.21.0
+    command: ["server", "-dev"]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${ZTA_VAULT_ROOT_TOKEN:?Ejecuta el lanzador local}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      SKIP_SETCAP: "true"
+    networks: [lab]
+
+  api:
+    build: .
+    command: ["sleep", "infinity"]
+    networks: [lab]
+
+networks:
+  lab:
+    internal: true

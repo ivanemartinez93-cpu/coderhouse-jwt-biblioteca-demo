@@ -1,38 +1,297 @@
 {
-  "contexto": "Servicios aislados en loopback. Tokens legítimos de prueba y claves efímeras.",
+  "contexto": "Prueba en loopback con recursos e identidades sintéticas y claves efímeras.",
   "node": "v24.21.0",
-  "timestamp_utc": "2026-12-01T04:24:14.218Z",
+  "hora_utc": "2026-12-01T04:31:18.133Z",
   "algoritmo": "RS256",
+  "ttl_jit_segundos": 4,
   "controles": [
     {
-      "caso": "emisión sin credencial local",
-      "esperado": 401,
-      "observado": 401
-    },
-    {
-      "caso": "firma, emisor, audiencia, vigencia y alcance válidos",
+      "caso": "emisión base del lector",
       "esperado": 200,
       "observado": 200
     },
     {
-      "caso": "falta credencial Bearer",
+      "caso": "lector accede a fuente del proyecto",
+      "esperado": 200,
+      "observado": 200
+    },
+    {
+      "caso": "lector no accede a fuente de otro proyecto",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "emisión base del autor",
+      "esperado": 200,
+      "observado": 200
+    },
+    {
+      "caso": "autor sin permiso temporal no puede editar un borrador propio",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "ABAC impide solicitar permiso para borrador de otro dueño",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "ABAC impide solicitar permiso para borrador de otro proyecto",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "autor solicita permiso para su borrador",
+      "esperado": 201,
+      "observado": 201
+    },
+    {
+      "caso": "intercambio pendiente de revisión",
+      "esperado": 409,
+      "observado": 409
+    },
+    {
+      "caso": "autor no puede revisar su solicitud",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "revisor de otro proyecto no puede aprobar",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "revisor independiente del mismo proyecto aprueba",
+      "esperado": 200,
+      "observado": 200
+    },
+    {
+      "caso": "segunda aprobación no amplía la vigencia",
+      "esperado": 409,
+      "observado": 409
+    },
+    {
+      "caso": "revisor no puede canjear el permiso del autor",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "el autor recibe su JWT temporal aprobado",
+      "esperado": 200,
+      "observado": 200
+    },
+    {
+      "caso": "permiso vigente permite editar D01",
+      "esperado": 200,
+      "observado": 200
+    },
+    {
+      "caso": "permiso de D01 no habilita otro borrador propio",
+      "esperado": 403,
+      "observado": 403
+    },
+    {
+      "caso": "permiso vencido no autoriza la edición",
       "esperado": 401,
       "observado": 401
     },
     {
-      "caso": "JWT emitido para otra audiencia",
-      "esperado": 401,
-      "observado": 401
+      "caso": "la aprobación vencida no emite otro JWT",
+      "esperado": 410,
+      "observado": 410
+    }
+  ],
+  "auditoria": [
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.015Z",
+      "service": "auth",
+      "action": "emitir",
+      "outcome": "permitido",
+      "actor": "lector-demo",
+      "reason": "sesion"
     },
     {
-      "caso": "JWT de un emisor distinto",
-      "esperado": 401,
-      "observado": 401
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.032Z",
+      "service": "resource",
+      "action": "leer_fuente",
+      "outcome": "permitido",
+      "actor": "lector-demo",
+      "resource": "F01"
     },
     {
-      "caso": "JWT de prueba después de su vencimiento",
-      "esperado": 401,
-      "observado": 401
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.039Z",
+      "service": "resource",
+      "action": "leer_fuente",
+      "outcome": "denegado",
+      "actor": "lector-demo",
+      "resource": "F02",
+      "reason": "rol_scope_o_proyecto"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.044Z",
+      "service": "auth",
+      "action": "emitir",
+      "outcome": "permitido",
+      "actor": "autor-demo",
+      "reason": "sesion"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.049Z",
+      "service": "resource",
+      "action": "editar_borrador",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "reason": "alcance_dueño_o_revision"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.053Z",
+      "service": "auth",
+      "action": "solicitar",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "reason": "rol_proyecto_o_dueno"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.055Z",
+      "service": "auth",
+      "action": "solicitar",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "reason": "rol_proyecto_o_dueno"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.057Z",
+      "service": "auth",
+      "action": "solicitar",
+      "outcome": "pendiente",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.058Z",
+      "service": "auth",
+      "action": "canjear",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "revision_pendiente"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.060Z",
+      "service": "auth",
+      "action": "aprobar",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "revisor_no_autorizado"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.061Z",
+      "service": "auth",
+      "action": "aprobar",
+      "outcome": "denegado",
+      "actor": "revisor-otro",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "revisor_no_autorizado"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.062Z",
+      "service": "auth",
+      "action": "aprobar",
+      "outcome": "permitido",
+      "actor": "revisor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.063Z",
+      "service": "auth",
+      "action": "aprobar",
+      "outcome": "denegado",
+      "actor": "revisor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "revision_ya_registrada"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.064Z",
+      "service": "auth",
+      "action": "canjear",
+      "outcome": "denegado",
+      "actor": "revisor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "solicitante_no_autorizado"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.066Z",
+      "service": "auth",
+      "action": "emitir",
+      "outcome": "permitido",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "permiso_temporal"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.068Z",
+      "service": "resource",
+      "action": "editar_borrador",
+      "outcome": "permitido",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:14.071Z",
+      "service": "resource",
+      "action": "editar_borrador",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "resource": "D04",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "alcance_dueño_o_revision"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:18.131Z",
+      "service": "resource",
+      "action": "autenticar",
+      "outcome": "denegado",
+      "reason": "jwt_no_valido"
+    },
+    {
+      "type": "audit",
+      "time": "2026-12-01T04:31:18.133Z",
+      "service": "auth",
+      "action": "canjear",
+      "outcome": "denegado",
+      "actor": "autor-demo",
+      "resource": "D01",
+      "grant": "b33657de-777f-4715-b481-b81c7852bb1d",
+      "reason": "permiso_vencido"
     }
   ]
 }
