@@ -5,10 +5,11 @@ import { listenOnLoopback, requiredEnv, sendJson } from "../lib/http.js";
 import { actors, audit, drafts, ownDraft, sources } from "../lib/policy.js";
 import { oneStringField, readJson } from "../lib/input.js";
 import { requireJwt } from "./middleware.js";
+import { createDraftStore } from "./draft-store.js";
 
 const publicKey = await importSPKI(await readFile(requiredEnv("RESOURCE_PUBLIC_KEY_FILE"), "utf8"), "RS256");
 const expected = { issuer: requiredEnv("JWT_ISSUER"), audience: requiredEnv("JWT_AUDIENCE") };
-const versions = new Map();
+const store = createDraftStore();
 const specificSource = /^\/api\/fuentes\/(F[0-9]{2})$/;
 const specificDraft = /^\/api\/borradores\/(D[0-9]{2})$/;
 
@@ -76,10 +77,25 @@ async function handle(request, response, payload) {
     return;
   }
 
-  const state = { version: (versions.get(draft.id)?.version ?? 0) + 1, text };
-  versions.set(draft.id, state);
+  const trace = (action, outcome, reason) => audit("resource", action, outcome, {
+    actor: actor.id, resource: draft.id, grant: lease.id, reason
+  });
+  let saved;
+  try {
+    saved = await store.write(draft, text, payload.exp, trace);
+  } catch {
+    trace("guardar_borrador", "denegado", "almacenamiento_no_disponible");
+    sendJson(response, 503, { error: "almacenamiento_no_disponible" });
+    return;
+  }
+  if (!saved) {
+    trace("editar_borrador", "denegado", "vigencia_o_atributos_no_coinciden");
+    const expired = payload.exp <= Math.floor(Date.now() / 1_000);
+    sendJson(response, expired ? 401 : 403, { error: "permiso_insuficiente" });
+    return;
+  }
   audit("resource", "editar_borrador", "permitido", { actor: actor.id, resource: draft.id, grant: lease.id });
-  sendJson(response, 200, { borrador: { id: draft.id, version: state.version } });
+  sendJson(response, 200, { borrador: saved });
 }
 
 const guarded = requireJwt(publicKey, expected, handle);

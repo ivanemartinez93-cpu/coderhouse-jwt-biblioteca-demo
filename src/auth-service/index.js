@@ -9,9 +9,10 @@ import { oneStringField, readJson } from "../lib/input.js";
 const issuer = requiredEnv("JWT_ISSUER");
 const audience = requiredEnv("JWT_AUDIENCE");
 const privateKey = await importPKCS8(await readFile(requiredEnv("AUTH_PRIVATE_KEY_FILE"), "utf8"), "RS256");
-const grantTtl = Number(process.env.JIT_TTL_SECONDS ?? "30");
-if (!Number.isInteger(grantTtl) || grantTtl < 1 || grantTtl > 120) {
-  throw new Error("JIT_TTL_SECONDS debe ser entero entre 1 y 120.");
+const grantTtl = Number(process.env.JIT_TEST_TTL_SECONDS ?? "900");
+if (!Number.isInteger(grantTtl) || grantTtl < 1 || grantTtl > 900 ||
+    (process.env.JIT_TEST_TTL_SECONDS && process.env.ZTA_TEST_MODE !== "1")) {
+  throw new Error("La vigencia es de 900 segundos. Los valores acelerados requieren modo de prueba.");
 }
 const credentials = actors.map(actor => requiredEnv(actor.credential));
 if (credentials.some(value => !/^[a-zA-Z0-9_-]{32,}$/.test(value)) || new Set(credentials).size !== actors.length) {

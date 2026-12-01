@@ -1,59 +1,73 @@
-# Biblioteca Demo · Preentrega 3
+# Biblioteca Demo · Autorización temporal y credenciales dinámicas
 
-**Autenticación y gestión de secretos en el backend** · Iván Martínez
+**Proyecto final de Autenticación y gestión de secretos en el backend**  
+Iván Martínez · Coderhouse
 
-Dos servicios en loopback simulan el catálogo de una biblioteca de proyectos. Un lector consulta fuentes de su proyecto. Un autor puede modificar un borrador propio con un permiso temporal revisado por otra persona del mismo proyecto. La clasificación de roles, pertenencia y propiedad se resuelve del lado del servidor con identidades ficticias.
+La biblioteca separa el acceso de lectura de la edición. El autor pide permiso para un borrador propio y un revisor autenticado de su proyecto debe aprobarlo. Recién cuando el servicio de recursos recibe una escritura autorizada solicita a Vault una credencial de PostgreSQL. Las cuentas, los proyectos y los borradores del ejemplo son ficticios.
 
-## Matriz de autorización
-
-| Rol | Recurso | Operación | Atributos y condiciones |
-| --- | --- | --- | --- |
-| Lector, autor | Fuentes | Listar o leer | `library.read`. El proyecto del recurso coincide con el proyecto de la identidad. |
-| Autor | Borrador propio | Solicitar permiso temporal | Identidad autenticada y registrada. Rol, dueño y proyecto cotejados con el catálogo del emisor. |
-| Revisor | Solicitud JIT | Aprobar | Identidad autenticada en el emisor. Revisor distinto del solicitante y del mismo proyecto. Solicitud vigente y sin revisión previa. |
-| Autor solicitante | Solicitud JIT aprobada | Canjear por JWT de edición | Coinciden identidad, dueño y proyecto. La vigencia se fija al aprobar y el canje conserva esa fecha. |
-| Autor solicitante | Borrador autorizado | Escribir | JWT `draft.write` vigente. Coinciden recurso exacto, proyecto, dueño y revisor independiente. |
-
-El emisor obtiene `sub`, `role`, `project`, `scope`, `iat`, `exp` y los atributos de la concesión JIT desde el catálogo y la decisión guardada. El solicitante elige el identificador de borrador. El servicio de recursos verifica la firma RS256, el tipo JWT, el emisor, la audiencia y el vencimiento, y evalúa los atributos frente a su propio catálogo.
-
-## Secuencia del permiso temporal
+## Arquitectura y límites de confianza
 
 ```mermaid
 sequenceDiagram
-    participant A as Autor
-    participant E as Emisor
-    participant R as Revisor
-    participant B as Servicio de recursos
-    A->>E: Solicitar edición de D01 con identidad autenticada
-    E-->>A: Solicitud pendiente con ID de correlación
-    R->>E: Aprobar con credencial propia y proyecto P01
-    E-->>R: Aprobación con vencimiento fijo
-    A->>E: Canjear solicitud aprobada
-    E-->>A: JWT RS256 para editar D01
-    A->>B: Enviar borrador y JWT temporal
-    B-->>A: HTTP 200 si el permiso sigue vigente
+    participant A as Autor de P01
+    participant I as Emisor JWT
+    participant R as Revisor de P01
+    participant B as API de biblioteca
+    participant V as Vault
+    participant P as PostgreSQL
+
+    A->>I: Autenticación y solicitud para D01
+    R->>I: Aprobar D01 con identidad independiente
+    I-->>A: JWT RS256 para D01, vigencia 15 minutos
+    A->>B: Editar D01 con JWT temporal
+    B->>B: Verificar firma, claims, rol, proyecto, dueño y revisión
+    B->>V: Pedir credencial dinámica del rol biblioteca-editor
+    V->>P: Crear credencial temporal con permisos limitados
+    V-->>B: Entregar concesión y credencial dinámica
+    B->>P: Actualizar D01 si coinciden atributos y vigencia
+    P-->>B: Confirmar versión guardada
+    B-->>A: 200 y versión nueva
 ```
 
-La solicitud pendiente tiene cinco minutos para ser aprobada. La concesión tiene 30 segundos de vigencia por defecto. Puede configurarse de 1 a 120 segundos. Una segunda aprobación recibe HTTP 409. Un JWT vencido recibe HTTP 401 al usarlo y el canje de una concesión vencida recibe HTTP 410 mientras el registro siga en memoria.
+El emisor usa un PEM privado para firmar. La API recibe solo el PEM público, el token de aplicación de Vault limitado a `database/creds/biblioteca-editor` y la configuración de conexión sin contraseña estática. El instalador aislado usa una credencial administrativa para configurar Vault, PostgreSQL y revocar la concesión durante la prueba. Los servicios de negocio tienen ámbitos de entorno separados.
 
-## Cómo reproducir
+## Política de acceso
 
-Requiere Node.js 22 o posterior y npm. Los comandos levantan el emisor y el validador en puertos locales disponibles, generan cuatro credenciales distintas en memoria y crean un par RSA efímero fuera de la carpeta del proyecto. El entorno del emisor recibe solo la ruta del PEM privado y el del validador recibe solo la del PEM público. Al finalizar, la prueba detiene ambos procesos y elimina las claves de prueba.
+| Actor | Recurso | Operación | Condiciones |
+| --- | --- | --- | --- |
+| Lector y autor | Fuente | Listar o leer | Alcance `library.read` y proyecto coincidente. |
+| Autor | Borrador | Solicitar edición | Rol de autor y coincidencia de dueño y proyecto. |
+| Revisor | Solicitud | Aprobar | Identidad independiente del mismo proyecto, solicitud vigente y sin revisión previa. |
+| Autor solicitante | Solicitud aprobada | Canjear por JWT temporal | Solicitante original. El canje conserva el vencimiento de la aprobación. |
+| Autor solicitante | Borrador autorizado | Editar | Firma RS256 válida, emisor y audiencia esperados, claims obligatorios, alcance `draft.write`, coincidencia de proyecto, dueño y borrador exacto, revisor independiente y 15 minutos desde la aprobación. |
+| API de recursos | Tabla de borradores | Actualización limitada | Credencial temporal de Vault. PostgreSQL solo habilita lectura y actualización de los campos de borrador y versión. La actualización verifica ID, dueño, proyecto y vencimiento. |
+
+El catálogo del servidor determina los claims de rol, proyecto y alcance. Los registros de auditoría conservan la acción, resultado, actor sintético, motivo e identificador correlativo cuando corresponde. La versión de borrador persiste en PostgreSQL durante la ejecución. La cola de aprobaciones permanece en el emisor y sus datos se pierden si ese proceso se reinicia.
+
+## Renovación y gestión de fallas
+
+La API agrupa la solicitud de una credencial a Vault y reutiliza su concesión hasta el vencimiento local conservador. El pool limita a dos conexiones simultáneas y cada escritura abre una sesión nueva, de modo que PostgreSQL vuelve a comprobar el usuario después de una revocación. 
+Si un usuario de Vault es rechazado al abrir sesión, la API invalida el pool, solicita una credencial nueva una sola vez y vuelve a conectar. Esta recuperación ocurre antes de intentar escribir. Si se pierde una respuesta durante la consulta, el servicio devuelve error y evita repetir una operación de resultado incierto.
+El vencimiento del JWT también se comprueba en la actualización SQL. Vault o PostgreSQL inaccesibles provocan HTTP 503 sin elevar permisos. Un JWT inválido devuelve HTTP 401 y una identidad válida fuera de su ámbito recibe HTTP 403.
+
+## Reproducción y evidencia
+
+Ejecutar desde la raíz del proyecto con Python 3 y Docker Compose.
 
 ```bash
-npm ci
-npm test
-npm test -- --evidence
+python infra/ejecutar_integracion.py
 ```
 
-Para arrancar por separado, `npm run keys:demo` muestra las rutas generadas. Configurar `JWT_ISSUER` y `JWT_AUDIENCE` en ambos procesos. El emisor `npm run start:auth` usa `AUTH_PRIVATE_KEY_FILE`, `DEMO_READER_TOKEN`, `DEMO_AUTHOR_TOKEN`, `DEMO_REVIEWER_TOKEN`, `DEMO_OTHER_REVIEWER_TOKEN` y, opcionalmente, `JIT_TTL_SECONDS`. Cada credencial demo debe ser independiente, aleatoria y tener al menos 32 caracteres del conjunto admitido. El servicio de recursos `npm run start:resource` usa `RESOURCE_PUBLIC_KEY_FILE`. Ambos pueden recibir `PORT` y escuchan en `127.0.0.1`. Los puertos por defecto son 4101 y 4102, respectivamente. Los archivos de configuración local y los PEM quedan fuera de Git.
+El lanzador crea una red interna sin puertos publicados, inicia Vault y PostgreSQL, crea identidades y claves de prueba efímeras, ejecuta las pruebas y destruye el laboratorio aislado al terminar. La implementación está en [src/](src/), la infraestructura en [infra/](infra/) y la prueba en [scripts/verify-integrated.js](scripts/verify-integrated.js).
 
-## Evidencia y alcance
+La [evidencia local](evidencia/integracion-vault.txt) muestra denegaciones por rol y atributos, la aprobación independiente, un vencimiento real con el modo de prueba acelerado a tres segundos y una concesión estándar de 900 segundos. La prueba registra la versión 1 de D01, revoca el usuario dinámico en Vault y realiza una segunda edición con un usuario nuevo desde la misma API. Induce luego un rechazo de Vault y verifica que la siguiente edición legítima deje el borrador en versión 3. El modo de prueba acelerado se activa explícitamente y el emisor usa 900 segundos de forma predeterminada.
 
-[EVIDENCIA.json](EVIDENCIA.json) registra una corrida local con 19 controles de HTTP y 19 eventos de auditoría. Se observó lectura permitida y denegación por proyecto, denegación al autor sin permiso temporal, denegaciones por dueño y proyecto, aprobación independiente, escritura limitada a D01 y bloqueo por vencimiento real. Los registros usan hora UTC, acción, resultado, motivo, identidad sintética e ID de correlación cuando corresponde. El verificador comprueba que el JSON de evidencia esté libre de los valores de las credenciales y de los JWT emitidos.
+## Paso a un entorno de proyectos
 
-La concesión y las versiones de borradores se guardan en memoria. La demo se limita a identidades y datos de prueba. Para utilizar este esquema con proyectos reales, quedan por integrar el proveedor de identidad, TLS, almacenamiento e historial persistentes y custodia y rotación de claves. Si se requiere revocación inmediata de JWT temporales ya emitidos, el validador necesitará consultar un estado de revocación antes de cada escritura.
+Para un despliegue, se propone inyectar las referencias y variables por servicio desde Doppler o el gestor de secretos de la organización. La prueba local usa variables efímeras del lanzador. Para la comunicación servicio a servicio se requiere TLS con autenticación mutua, certificados distintos por servicio y validación de identidades. El laboratorio no activa mTLS, Vault funciona en modo efímero y los contenedores solo se comunican dentro de su red aislada.
 
-## Infraestructura y rotación
+La evolución para la biblioteca real requiere usar un proveedor de identidad, mover aprobaciones y registros a almacenamiento persistente y restringir el acceso a la auditoría. Si se necesita revocar de inmediato un permiso JIT firmado, la API deberá consultar un estado compartido de revocación para ese permiso. Los tiempos de las credenciales de base de datos y del permiso JIT son independientes.
 
-El [laboratorio de Vault y PostgreSQL](infra/README.md) tiene su receta reproducible y [evidencia](infra/evidencia/corrida-local.txt). El diseño de inyección con Doppler queda como configuración de referencia. Las pruebas de autorización y de secretos se ejecutaron por separado en esta etapa.
+## Versiones previas
+
+La [versión de las preentregas 3 y 4](https://github.com/ivanemartinez93-cpu/coderhouse-jwt-biblioteca-demo/tree/7717f99798f2a39dfa47cc5a85ad2ff1a9620660) conserva las pruebas separadas de autorización y del laboratorio de rotación.

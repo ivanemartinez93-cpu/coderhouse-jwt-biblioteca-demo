@@ -18,8 +18,10 @@ services:
       SKIP_SETCAP: "true"
     networks: [lab]
 
-  api:
-    build: .
+  node:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
     command: ["sleep", "infinity"]
     networks: [lab]
 

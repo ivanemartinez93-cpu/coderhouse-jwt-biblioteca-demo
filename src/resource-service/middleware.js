@@ -14,8 +14,12 @@ export function requireJwt(publicKey, { issuer, audience }, handler) {
       ({ payload } = await jwtVerify(credential[1], publicKey, {
         algorithms: ALGORITHMS, issuer, audience, typ: "JWT",
         requiredClaims: ["iss", "aud", "sub", "iat", "exp", "role", "project", "scope"],
-        maxTokenAge: "5m", clockTolerance: 0
+        maxTokenAge: "15m", clockTolerance: 0
       }));
+      if (!Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp) ||
+          payload.exp <= payload.iat || payload.exp - payload.iat > 900) {
+        throw new Error("jwt_vigencia_no_valida");
+      }
     } catch {
       audit("resource", "autenticar", "denegado", { reason: "jwt_no_valido" });
       sendJson(response, 401, { error: "autenticacion_requerida" }, { "WWW-Authenticate": "Bearer" });

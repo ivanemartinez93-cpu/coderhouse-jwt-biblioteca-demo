@@ -1,0 +1,56 @@
+Fecha UTC: 2026-12-01T04:36:03+00:00
+Docker Compose: Vault, PostgreSQL y Node en red interna, sin puertos publicados.
+200 · emisión de JWT de lectura
+200 · lector consulta fuentes propias
+403 · ABAC deniega lectura entre proyectos
+200 · emisión de JWT de sesión para autor
+403 · RBAC deniega escritura normal, sin tomar credenciales
+403 · ABAC deniega solicitar para otro dueño
+201 · solicitud de permiso D01
+409 · canje pendiente de autorización
+403 · autor no aprueba su solicitud
+403 · revisor ajeno al proyecto no aprueba
+CONTROL · 0 credenciales dinámicas antes de la aprobación.
+200 · aprobación independiente del mismo proyecto
+CONTROL · vigencia configurada de 15 minutos.
+200 · JWT temporal limitado a D01
+403 · concesión D01 no abre otro borrador del mismo dueño
+200 · Vault entrega credencial y PostgreSQL guarda versión 1
+204 · Vault revocó la concesión dinámica del rol demo.
+200 · el mismo proceso recupera conexión y guarda versión 2
+503 · Vault deniega la credencial y la escritura cierra con 503
+200 · la denegación anterior no incrementó la versión
+201 · nueva solicitud para prueba acelerada
+200 · aprobación de prueba con tres segundos de vigencia
+200 · canje del permiso de prueba
+401 · JWT JIT vencido no permite escribir
+410 · aprobación vencida no emite otra credencial
+CONTROL · 2 credenciales dinámicas obtenidas, 1 renovación y 3 versiones persistidas.
+CONTROL · Auditoría con identidad, operación, motivo y correlación.
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.240Z","service":"auth","action":"emitir","outcome":"permitido","actor":"lector-demo","reason":"sesion"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.259Z","service":"resource","action":"leer_fuente","outcome":"permitido","actor":"lector-demo","resource":"F01"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.264Z","service":"resource","action":"leer_fuente","outcome":"denegado","actor":"lector-demo","resource":"F02","reason":"rol_scope_o_proyecto"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.269Z","service":"auth","action":"emitir","outcome":"permitido","actor":"autor-demo","reason":"sesion"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.276Z","service":"resource","action":"editar_borrador","outcome":"denegado","actor":"autor-demo","resource":"D01","reason":"alcance_dueño_o_revision"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.285Z","service":"auth","action":"solicitar","outcome":"denegado","actor":"autor-demo","reason":"rol_proyecto_o_dueno"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.288Z","service":"auth","action":"solicitar","outcome":"pendiente","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.290Z","service":"auth","action":"canjear","outcome":"denegado","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"revision_pendiente"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.292Z","service":"auth","action":"aprobar","outcome":"denegado","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"revisor_no_autorizado"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.294Z","service":"auth","action":"aprobar","outcome":"denegado","actor":"revisor-otro","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"revisor_no_autorizado"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.296Z","service":"auth","action":"aprobar","outcome":"permitido","actor":"revisor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.299Z","service":"auth","action":"emitir","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"permiso_temporal"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.302Z","service":"resource","action":"editar_borrador","outcome":"denegado","actor":"autor-demo","resource":"D04","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"alcance_dueño_o_revision"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.329Z","service":"resource","action":"vault_credencial_dinamica","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.345Z","service":"resource","action":"editar_borrador","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.365Z","service":"resource","action":"renovar_credencial","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"inicio_de_sesion_rechazado"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.374Z","service":"resource","action":"vault_credencial_dinamica","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.382Z","service":"resource","action":"editar_borrador","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.536Z","service":"resource","action":"guardar_borrador","outcome":"denegado","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e","reason":"almacenamiento_no_disponible"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.548Z","service":"resource","action":"editar_borrador","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"9cc445d1-fdc9-4efc-b0db-356a62fc348e"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.665Z","service":"auth","action":"solicitar","outcome":"pendiente","actor":"autor-demo","resource":"D01","grant":"01be5f0e-b113-4561-87ee-4eabcf33b478"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.668Z","service":"auth","action":"aprobar","outcome":"permitido","actor":"revisor-demo","resource":"D01","grant":"01be5f0e-b113-4561-87ee-4eabcf33b478"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:09.673Z","service":"auth","action":"emitir","outcome":"permitido","actor":"autor-demo","resource":"D01","grant":"01be5f0e-b113-4561-87ee-4eabcf33b478","reason":"permiso_temporal"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:12.154Z","service":"resource","action":"autenticar","outcome":"denegado","reason":"jwt_no_valido"}
+AUDIT {"type":"audit","time":"2026-12-01T04:36:12.155Z","service":"auth","action":"canjear","outcome":"denegado","actor":"autor-demo","resource":"D01","grant":"01be5f0e-b113-4561-87ee-4eabcf33b478","reason":"permiso_vencido"}
+RESULTADO · 22 comprobaciones HTTP aprobadas y revocación confirmada.
+Docker Compose: contenedores, red y datos del laboratorio eliminados.
